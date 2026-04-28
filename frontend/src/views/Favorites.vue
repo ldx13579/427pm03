@@ -1,40 +1,78 @@
 <template>
-  <div class="favorites">
-    <el-card>
-      <template #header>
-        <h2>我的收藏</h2>
-      </template>
-      
-      <div v-if="favorites.length === 0">
-        <el-empty description="暂无收藏的电影">
-          <el-button type="primary" @click="goToMovies">去逛逛</el-button>
-        </el-empty>
-      </div>
-      
-      <el-row :gutter="20" v-else>
-        <el-col :span="6" v-for="favorite in favorites" :key="favorite.id">
-          <el-card class="movie-card" shadow="hover">
-            <template #header>
-              <div class="movie-poster" @click="goToMovie(favorite.movie.id)">
-                <img :src="favorite.movie.poster || defaultPoster" :alt="favorite.movie.title" />
+  <div>
+    <Header />
+    
+    <div class="page-container">
+      <div class="favorites-container">
+        <div class="page-header">
+          <h2>我的收藏</h2>
+        </div>
+        
+        <div v-if="loading" class="loading-container">
+          <el-icon class="is-loading" :size="40"><Loading /></el-icon>
+        </div>
+        
+        <div v-else-if="favorites.length === 0" class="empty-state">
+          <el-icon :size="60" color="#c0c4cc"><Star /></el-icon>
+          <p style="margin-top: 15px; font-size: 16px">暂无收藏的电影</p>
+          <el-button type="primary" style="margin-top: 20px" @click="router.push('/movies')">
+            去看看电影
+          </el-button>
+        </div>
+        
+        <div v-else class="favorites-grid">
+          <div
+            v-for="item in favorites"
+            :key="item.favoriteId"
+            class="favorite-item"
+          >
+            <el-card shadow="hover">
+              <div class="movie-card card-hover" @click="goToDetail(item.movieId)">
+                <img
+                  :src="item.poster || 'https://picsum.photos/300/420'"
+                  :alt="item.title"
+                  class="movie-poster"
+                />
+                <div class="movie-info">
+                  <div class="movie-title">{{ item.title }}</div>
+                  <div class="movie-rating">
+                    <el-icon><Star /></el-icon>
+                    {{ item.avgRating || '暂无评分' }}
+                  </div>
+                  <div class="movie-genre">{{ item.genre || '暂无类型' }}</div>
+                </div>
               </div>
-            </template>
-            <div class="movie-info">
-              <h3 class="movie-title" @click="goToMovie(favorite.movie.id)">{{ favorite.movie.title }}</h3>
-              <p class="movie-rating">
-                <el-rate v-model="favorite.movie.averageRating" disabled :max="10" />
-              </p>
-              <p class="movie-genre">{{ favorite.movie.genre || '未知类型' }}</p>
-              <div class="movie-actions">
-                <el-button type="danger" size="small" @click="removeFavorite(favorite)">
+              
+              <div class="favorite-actions">
+                <span class="favorite-time">
+                  收藏于 {{ formatTime(item.favoriteTime) }}
+                </span>
+                <el-button
+                  type="danger"
+                  size="small"
+                  text
+                  @click.stop="handleRemoveFavorite(item)"
+                >
+                  <el-icon><Delete /></el-icon>
                   取消收藏
                 </el-button>
               </div>
-            </div>
-          </el-card>
-        </el-col>
-      </el-row>
-    </el-card>
+            </el-card>
+          </div>
+        </div>
+        
+        <el-pagination
+          v-if="total > 0"
+          class="pagination-center"
+          background
+          layout="prev, pager, next, jumper, total"
+          :page-size="pageSize"
+          :current-page="pageNum"
+          :total="total"
+          @current-change="handlePageChange"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -42,46 +80,67 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '../api'
+import { getMyFavorites, toggleFavorite } from '@/api/user'
+import Header from '@/components/Header.vue'
 
 const router = useRouter()
 
+const loading = ref(false)
 const favorites = ref([])
-const defaultPoster = 'https://picsum.photos/300/450'
+const total = ref(0)
+const pageNum = ref(1)
+const pageSize = ref(12)
+
+const formatTime = (time) => {
+  if (!time) return ''
+  return new Date(time).toLocaleDateString('zh-CN')
+}
 
 const fetchFavorites = async () => {
+  loading.value = true
   try {
-    const data = await api.get('/favorites')
-    favorites.value = data
+    const res = await getMyFavorites({
+      pageNum: pageNum.value,
+      pageSize: pageSize.value
+    })
+    if (res.code === 200) {
+      favorites.value = res.data.records || []
+      total.value = res.data.total || 0
+    }
   } catch (error) {
-    console.error('获取收藏失败:', error)
+    console.error('获取收藏列表失败:', error)
+  } finally {
+    loading.value = false
   }
 }
 
-const goToMovie = (id) => {
+const goToDetail = (id) => {
   router.push(`/movies/${id}`)
 }
 
-const goToMovies = () => {
-  router.push('/movies')
-}
-
-const removeFavorite = async (favorite) => {
+const handleRemoveFavorite = async (item) => {
   try {
-    await ElMessageBox.confirm('确定要取消收藏这部电影吗？', '提示', {
+    await ElMessageBox.confirm('确定要取消收藏该电影吗？', '提示', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: 'warning'
     })
     
-    await api.delete(`/favorites/movie/${favorite.movie.id}`)
-    ElMessage.success('已取消收藏')
-    fetchFavorites()
+    const res = await toggleFavorite(item.movieId)
+    if (res.code === 200) {
+      ElMessage.success('已取消收藏')
+      fetchFavorites()
+    }
   } catch (error) {
     if (error !== 'cancel') {
-      ElMessage.error('操作失败')
+      console.error('取消收藏失败:', error)
     }
   }
+}
+
+const handlePageChange = (page) => {
+  pageNum.value = page
+  fetchFavorites()
 }
 
 onMounted(() => {
@@ -90,47 +149,41 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.favorites {
-  padding: 20px 0;
+.favorites-container {
+  background: #fff;
+  border-radius: 8px;
+  padding: 30px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
 }
 
-.movie-card {
-  cursor: pointer;
-  margin-bottom: 20px;
+.page-header {
+  margin-bottom: 25px;
+  
+  h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: #333;
+    margin: 0;
+  }
 }
 
-.movie-poster {
-  height: 250px;
-  overflow: hidden;
+.favorites-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px;
 }
 
-.movie-poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.favorite-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e4e7ed;
 }
 
-.movie-info h3 {
-  font-size: 16px;
-  margin: 0 0 10px 0;
-  color: #303133;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.movie-rating {
-  margin: 0 0 5px 0;
-}
-
-.movie-genre {
+.favorite-time {
   font-size: 12px;
   color: #909399;
-  margin: 0 0 10px 0;
-}
-
-.movie-actions {
-  display: flex;
-  justify-content: center;
 }
 </style>

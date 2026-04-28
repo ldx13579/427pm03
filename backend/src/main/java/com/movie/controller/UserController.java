@@ -1,68 +1,73 @@
 package com.movie.controller;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.movie.common.Result;
+import com.movie.dto.UserUpdateDTO;
 import com.movie.entity.User;
 import com.movie.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/users")
-@CrossOrigin(origins = "*", maxAge = 3600)
 public class UserController {
 
     @Autowired
     private UserService userService;
 
-    @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
-        Optional<User> user = userService.findByUsername(userDetails.getUsername());
-        if (user.isPresent()) {
-            return ResponseEntity.ok(user.get());
-        } else {
-            Map<String, String> response = new HashMap<>();
-            response.put("message", "用户不存在");
-            return ResponseEntity.notFound().build();
-        }
+    @GetMapping("/profile")
+    public Result<User> getProfile(@AuthenticationPrincipal Long userId) {
+        User user = userService.updateUserInfo(userId, new UserUpdateDTO());
+        return Result.success(user);
     }
 
-    @PutMapping("/me")
-    public ResponseEntity<?> updateCurrentUser(
-            @RequestBody User updatedUser,
-            @AuthenticationPrincipal UserDetails userDetails) {
-
-        Optional<User> user = userService.findByUsername(userDetails.getUsername());
-        if (!user.isPresent()) {
-            Map<String, String> response = new HashMap<>();
-            response.put("message", "用户不存在");
-            return ResponseEntity.notFound().build();
-        }
-
-        try {
-            User savedUser = userService.updateUser(user.get().getId(), updatedUser);
-            return ResponseEntity.ok(savedUser);
-        } catch (RuntimeException e) {
-            Map<String, String> response = new HashMap<>();
-            response.put("message", e.getMessage());
-            return ResponseEntity.badRequest().body(response);
-        }
+    @PutMapping("/profile")
+    public Result<User> updateProfile(
+            @AuthenticationPrincipal Long userId,
+            @Validated @RequestBody UserUpdateDTO userUpdateDTO) {
+        User user = userService.updateUserInfo(userId, userUpdateDTO);
+        return Result.success("更新成功", user);
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<?> getUserById(@PathVariable Long id) {
-        Optional<User> user = userService.findById(id);
-        if (user.isPresent()) {
-            return ResponseEntity.ok(user.get());
-        } else {
-            Map<String, String> response = new HashMap<>();
-            response.put("message", "用户不存在");
-            return ResponseEntity.notFound().build();
-        }
+    @GetMapping("/favorites")
+    public Result<Page<Map<String, Object>>> getMyFavorites(
+            @AuthenticationPrincipal Long userId,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        Page<Map<String, Object>> favorites = userService.getMyFavorites(userId, pageNum, pageSize);
+        return Result.success(favorites);
+    }
+
+    @PostMapping("/favorites/{movieId}")
+    public Result<Map<String, Object>> toggleFavorite(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long movieId) {
+        userService.toggleFavorite(userId, movieId);
+        boolean isFavorite = userService.isFavorite(userId, movieId);
+        Map<String, Object> result = new HashMap<>();
+        result.put("isFavorite", isFavorite);
+        return Result.success(isFavorite ? "已收藏" : "已取消收藏", result);
+    }
+
+    @GetMapping("/favorites/check/{movieId}")
+    public Result<Map<String, Object>> checkFavorite(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long movieId) {
+        boolean isFavorite = userService.isFavorite(userId, movieId);
+        Map<String, Object> result = new HashMap<>();
+        result.put("isFavorite", isFavorite);
+        return Result.success(result);
+    }
+
+    @GetMapping("/stats")
+    public Result<Map<String, Object>> getUserStats(@AuthenticationPrincipal Long userId) {
+        Map<String, Object> stats = userService.getUserStats(userId);
+        return Result.success(stats);
     }
 }

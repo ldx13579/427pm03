@@ -1,92 +1,143 @@
 package com.movie.service;
 
-import com.movie.dto.LoginRequest;
-import com.movie.dto.RegisterRequest;
-import com.movie.entity.Role;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.movie.dto.UserUpdateDTO;
+import com.movie.entity.Comment;
+import com.movie.entity.Favorite;
+import com.movie.entity.Movie;
+import com.movie.entity.Rating;
 import com.movie.entity.User;
-import com.movie.repository.UserRepository;
-import com.movie.security.JwtTokenProvider;
+import com.movie.mapper.CommentMapper;
+import com.movie.mapper.FavoriteMapper;
+import com.movie.mapper.MovieMapper;
+import com.movie.mapper.RatingMapper;
+import com.movie.mapper.UserMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
+@Slf4j
 @Service
 public class UserService {
 
     @Autowired
-    private UserRepository userRepository;
+    private UserMapper userMapper;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
+    private FavoriteMapper favoriteMapper;
 
     @Autowired
-    private AuthenticationManager authenticationManager;
+    private MovieMapper movieMapper;
 
     @Autowired
-    private JwtTokenProvider tokenProvider;
+    private RatingMapper ratingMapper;
 
-    public boolean existsByUsername(String username) {
-        return userRepository.existsByUsername(username);
-    }
+    @Autowired
+    private CommentMapper commentMapper;
 
-    public boolean existsByEmail(String email) {
-        return userRepository.existsByEmail(email);
-    }
+    @Transactional
+    public User updateUserInfo(Long userId, UserUpdateDTO userUpdateDTO) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new RuntimeException("用户不存在");
+        }
 
-    public User register(RegisterRequest request) {
-        User user = new User();
-        user.setUsername(request.getUsername());
-        user.setEmail(request.getEmail());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRole(Role.USER);
-        return userRepository.save(user);
-    }
+        if (userUpdateDTO.getNickname() != null) {
+            user.setNickname(userUpdateDTO.getNickname());
+        }
+        if (userUpdateDTO.getEmail() != null) {
+            user.setEmail(userUpdateDTO.getEmail());
+        }
+        if (userUpdateDTO.getAvatar() != null) {
+            user.setAvatar(userUpdateDTO.getAvatar());
+        }
 
-    public String login(LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        request.getUsername(),
-                        request.getPassword()
-                )
-        );
-
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        return tokenProvider.generateToken(authentication);
-    }
-
-    public Optional<User> findByUsername(String username) {
-        return userRepository.findByUsername(username);
-    }
-
-    public Optional<User> findById(Long id) {
-        return userRepository.findById(id);
+        userMapper.updateById(user);
+        user.setPassword(null);
+        return user;
     }
 
     @Transactional
-    public User updateUser(Long userId, User updatedUser) {
-        return userRepository.findById(userId)
-                .map(user -> {
-                    if (updatedUser.getUsername() != null) {
-                        user.setUsername(updatedUser.getUsername());
+    public void toggleFavorite(Long userId, Long movieId) {
+        QueryWrapper<Favorite> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq("user_id", userId)
+                .eq("movie_id", movieId);
+        Favorite favorite = favoriteMapper.selectOne(queryWrapper);
+
+        if (favorite != null) {
+            favoriteMapper.deleteById(favorite.getId());
+        } else {
+            Movie movie = movieMapper.selectById(movieId);
+            if (movie == null) {
+                throw new RuntimeException("电影不存在");
+            }
+
+            Favorite newFavorite = new Favorite();
+            newFavorite.setUserId(userId);
+            newFavorite.setMovieId(movieId);
+            favoriteMapper.insert(newFavorite);
+        }
+    }
+
+    public Page<Map<String, Object>> getMyFavorites(Long userId, Integer pageNum, Integer pageSize) {
+        Page<Favorite> favoritePage = new Page<>(pageNum, pageSize);
+        QueryWrapper<Favorite> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq("user_id", userId)
+                .orderByDesc("create_time");
+        Page<Favorite> favorites = favoriteMapper.selectPage(favoritePage, queryWrapper);
+
+        Page<Map<String, Object>> result = new Page<>(pageNum, pageSize, favorites.getTotal());
+        List<Map<String, Object>> records = favorites.getRecords().stream()
+                .map(favorite -> {
+                    Map<String, Object> map = new HashMap<>();
+                    Movie movie = movieMapper.selectById(favorite.getMovieId());
+                    if (movie != null) {
+                        map.put("favoriteId", favorite.getId());
+                        map.put("movieId", movie.getId());
+                        map.put("title", movie.getTitle());
+                        map.put("poster", movie.getPoster());
+                        map.put("avgRating", movie.getAvgRating());
+                        map.put("ratingCount", movie.getRatingCount());
+                        map.put("genre", movie.getGenre());
+                        map.put("favoriteTime", favorite.getCreateTime());
                     }
-                    if (updatedUser.getEmail() != null) {
-                        user.setEmail(updatedUser.getEmail());
-                    }
-                    if (updatedUser.getPassword() != null && !updatedUser.getPassword().isEmpty()) {
-                        user.setPassword(passwordEncoder.encode(updatedUser.getPassword()));
-                    }
-                    if (updatedUser.getAvatar() != null) {
-                        user.setAvatar(updatedUser.getAvatar());
-                    }
-                    return userRepository.save(user);
+                    return map;
                 })
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .filter(m -> !m.isEmpty())
+                .toList();
+        result.setRecords(records);
+        return result;
+    }
+
+    public boolean isFavorite(Long userId, Long movieId) {
+        QueryWrapper<Favorite> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq("user_id", userId)
+                .eq("movie_id", movieId);
+        return favoriteMapper.selectOne(queryWrapper) != null;
+    }
+
+    public Map<String, Object> getUserStats(Long userId) {
+        Map<String, Object> stats = new HashMap<>();
+
+        QueryWrapper<Rating> ratingQuery = new QueryWrapper<>();
+        ratingQuery.eq("user_id", userId);
+        stats.put("ratingCount", ratingMapper.selectCount(ratingQuery));
+
+        QueryWrapper<Comment> commentQuery = new QueryWrapper<>();
+        commentQuery.eq("user_id", userId);
+        stats.put("commentCount", commentMapper.selectCount(commentQuery));
+
+        QueryWrapper<Favorite> favoriteQuery = new QueryWrapper<>();
+        favoriteQuery.eq("user_id", userId);
+        stats.put("favoriteCount", favoriteMapper.selectCount(favoriteQuery));
+
+        return stats;
     }
 }

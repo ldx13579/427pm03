@@ -1,130 +1,156 @@
 package com.movie.service;
 
-import com.movie.dto.MovieRequest;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.movie.dto.MovieDTO;
 import com.movie.entity.Movie;
-import com.movie.exception.BusinessException;
-import com.movie.repository.MovieRepository;
+import com.movie.mapper.MovieMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
+@Slf4j
 @Service
 public class MovieService {
 
     @Autowired
-    private MovieRepository movieRepository;
-
-    public Page<Movie> getAllActiveMovies(Pageable pageable) {
-        return movieRepository.findByIsActiveTrue(pageable);
-    }
-
-    public Page<Movie> getMoviesByGenreAndRegion(String genre, String region, Pageable pageable) {
-        return movieRepository.findByGenreAndRegion(genre, region, pageable);
-    }
-
-    public Optional<Movie> getMovieById(Long id) {
-        return movieRepository.findById(id);
-    }
+    private MovieMapper movieMapper;
 
     @Transactional
-    public Movie createMovie(MovieRequest request) {
+    public Movie addMovie(MovieDTO movieDTO) {
         Movie movie = new Movie();
-        movie.setTitle(request.getTitle());
-        movie.setDescription(request.getDescription());
-        movie.setPoster(request.getPoster());
-        movie.setDirector(request.getDirector());
-        movie.setActors(request.getActors());
-        movie.setGenre(request.getGenre());
-        movie.setRegion(request.getRegion());
-        movie.setReleaseDate(request.getReleaseDate());
-        movie.setDuration(request.getDuration());
-        return movieRepository.save(movie);
+        BeanUtils.copyProperties(movieDTO, movie);
+        movie.setStatus(1);
+        movieMapper.insert(movie);
+        return movie;
     }
 
     @Transactional
-    public Movie updateMovie(Long id, MovieRequest request) {
-        if (!movieRepository.existsById(id)) {
-            throw BusinessException.notFound("电影不存在");
+    public Movie updateMovie(MovieDTO movieDTO) {
+        Movie existMovie = movieMapper.selectById(movieDTO.getId());
+        if (existMovie == null) {
+            throw new RuntimeException("电影不存在");
         }
-        
-        return movieRepository.findById(id)
-                .map(movie -> {
-                    if (request.getTitle() != null) {
-                        movie.setTitle(request.getTitle());
-                    }
-                    if (request.getDescription() != null) {
-                        movie.setDescription(request.getDescription());
-                    }
-                    if (request.getPoster() != null) {
-                        movie.setPoster(request.getPoster());
-                    }
-                    if (request.getDirector() != null) {
-                        movie.setDirector(request.getDirector());
-                    }
-                    if (request.getActors() != null) {
-                        movie.setActors(request.getActors());
-                    }
-                    if (request.getGenre() != null) {
-                        movie.setGenre(request.getGenre());
-                    }
-                    if (request.getRegion() != null) {
-                        movie.setRegion(request.getRegion());
-                    }
-                    if (request.getReleaseDate() != null) {
-                        movie.setReleaseDate(request.getReleaseDate());
-                    }
-                    if (request.getDuration() != null) {
-                        movie.setDuration(request.getDuration());
-                    }
-                    return movieRepository.save(movie);
-                })
-                .orElseThrow(() -> BusinessException.notFound("电影不存在"));
+
+        BeanUtils.copyProperties(movieDTO, existMovie);
+        movieMapper.updateById(existMovie);
+        return existMovie;
     }
 
     @Transactional
     public void deleteMovie(Long id) {
-        if (!movieRepository.existsById(id)) {
-            throw BusinessException.notFound("电影不存在");
+        Movie movie = movieMapper.selectById(id);
+        if (movie == null) {
+            throw new RuntimeException("电影不存在");
         }
-        movieRepository.deleteById(id);
+        movieMapper.deleteById(id);
     }
 
     @Transactional
-    public Movie toggleMovieStatus(Long id) {
-        if (!movieRepository.existsById(id)) {
-            throw BusinessException.notFound("电影不存在");
+    public void updateStatus(Long id, Integer status) {
+        Movie movie = movieMapper.selectById(id);
+        if (movie == null) {
+            throw new RuntimeException("电影不存在");
+        }
+        movie.setStatus(status);
+        movieMapper.updateById(movie);
+    }
+
+    public Movie getMovieById(Long id) {
+        Movie movie = movieMapper.selectById(id);
+        if (movie == null) {
+            throw new RuntimeException("电影不存在");
         }
         
-        return movieRepository.findById(id)
-                .map(movie -> {
-                    movie.setActive(!movie.isActive());
-                    return movieRepository.save(movie);
-                })
-                .orElseThrow(() -> BusinessException.notFound("电影不存在"));
-    }
-
-    @Transactional
-    public void incrementViewCount(Long id) {
-        if (!movieRepository.existsById(id)) {
-            throw BusinessException.notFound("电影不存在");
-        }
+        movie.setViewCount(movie.getViewCount() == null ? 1 : movie.getViewCount() + 1);
+        movieMapper.updateById(movie);
         
-        movieRepository.findById(id).ifPresent(movie -> {
-            movie.setViewCount(movie.getViewCount() + 1);
-            movieRepository.save(movie);
-        });
+        return movie;
     }
 
-    public List<Movie> getTopRatedMovies() {
-        return movieRepository.findTop10ByIsActiveTrueOrderByAverageRatingDesc();
+    public Page<Movie> getMovieList(Integer pageNum, Integer pageSize,
+                                      String keyword, String genre, String region,
+                                      String sortBy, String sortOrder) {
+        Page<Movie> page = new Page<>(pageNum, pageSize);
+
+        QueryWrapper<Movie> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq("status", 1);
+
+        if (StringUtils.hasText(keyword)) {
+            queryWrapper.and(w -> w
+                    .like("title", keyword)
+                    .or().like("director", keyword)
+                    .or().like("actors", keyword)
+            );
+        }
+
+        if (StringUtils.hasText(genre)) {
+            queryWrapper.like("genre", genre);
+        }
+
+        if (StringUtils.hasText(region)) {
+            queryWrapper.like("region", region);
+        }
+
+        if (StringUtils.hasText(sortBy)) {
+            boolean isAsc = "asc".equalsIgnoreCase(sortOrder);
+            switch (sortBy) {
+                case "rating":
+                    queryWrapper.orderBy(true, isAsc, "avg_rating");
+                    break;
+                case "releaseDate":
+                    queryWrapper.orderBy(true, isAsc, "release_date");
+                    break;
+                case "viewCount":
+                    queryWrapper.orderBy(true, isAsc, "view_count");
+                    break;
+                case "ratingCount":
+                    queryWrapper.orderBy(true, isAsc, "rating_count");
+                    break;
+                default:
+                    queryWrapper.orderByDesc("create_time");
+            }
+        } else {
+            queryWrapper.orderByDesc("create_time");
+        }
+
+        return movieMapper.selectPage(page, queryWrapper);
     }
 
-    public List<Movie> getMostViewedMovies() {
-        return movieRepository.findTop10ByIsActiveTrueOrderByViewCountDesc();
+    public Page<Movie> getAdminMovieList(Integer pageNum, Integer pageSize,
+                                           String keyword, Integer status) {
+        Page<Movie> page = new Page<>(pageNum, pageSize);
+
+        QueryWrapper<Movie> queryWrapper = new QueryWrapper<>();
+
+        if (StringUtils.hasText(keyword)) {
+            queryWrapper.and(w -> w
+                    .like("title", keyword)
+                    .or().like("director", keyword)
+            );
+        }
+
+        if (status != null) {
+            queryWrapper.eq("status", status);
+        }
+
+        queryWrapper.orderByDesc("create_time");
+
+        return movieMapper.selectPage(page, queryWrapper);
+    }
+
+    public List<Map<String, Object>> getRatingDistribution(Long movieId) {
+        return movieMapper.selectRatingDistribution(movieId);
+    }
+
+    public List<Movie> getTopMovies(Integer limit) {
+        return movieMapper.selectTopMovies(limit);
     }
 }

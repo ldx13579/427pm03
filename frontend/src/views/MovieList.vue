@@ -1,129 +1,162 @@
 <template>
-  <div class="movie-list">
-    <div class="filter-section">
-      <el-form :inline="true" :model="filterForm" class="filter-form">
-        <el-form-item label="类型">
-          <el-select v-model="filterForm.genre" placeholder="全部类型" clearable @change="handleFilter">
+  <div>
+    <Header />
+    
+    <div class="page-container">
+      <div class="filter-bar">
+        <div class="filter-section">
+          <span class="filter-label">类型：</span>
+          <el-select
+            v-model="filters.genre"
+            placeholder="全部类型"
+            clearable
+            @change="handleFilterChange"
+            style="width: 150px"
+          >
             <el-option label="动作" value="动作" />
             <el-option label="喜剧" value="喜剧" />
             <el-option label="爱情" value="爱情" />
             <el-option label="科幻" value="科幻" />
             <el-option label="悬疑" value="悬疑" />
+            <el-option label="恐怖" value="恐怖" />
             <el-option label="动画" value="动画" />
+            <el-option label="纪录片" value="纪录片" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="地区">
-          <el-select v-model="filterForm.region" placeholder="全部地区" clearable @change="handleFilter">
+        </div>
+        
+        <div class="filter-section">
+          <span class="filter-label">地区：</span>
+          <el-select
+            v-model="filters.region"
+            placeholder="全部地区"
+            clearable
+            @change="handleFilterChange"
+            style="width: 150px"
+          >
             <el-option label="中国大陆" value="中国大陆" />
             <el-option label="中国香港" value="中国香港" />
             <el-option label="中国台湾" value="中国台湾" />
             <el-option label="美国" value="美国" />
             <el-option label="日本" value="日本" />
             <el-option label="韩国" value="韩国" />
+            <el-option label="欧洲" value="欧洲" />
+            <el-option label="印度" value="印度" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="排序">
-          <el-select v-model="filterForm.sortBy" @change="handleFilter">
+        </div>
+        
+        <div class="filter-section">
+          <span class="filter-label">排序：</span>
+          <el-select
+            v-model="sortBy"
+            placeholder="默认排序"
+            @change="handleSortChange"
+            style="width: 150px"
+          >
             <el-option label="最新上映" value="releaseDate" />
-            <el-option label="评分最高" value="averageRating" />
-            <el-option label="热度最高" value="viewCount" />
-            <el-option label="创建时间" value="createdAt" />
+            <el-option label="评分最高" value="rating" />
+            <el-option label="评价最多" value="ratingCount" />
+            <el-option label="最多浏览" value="viewCount" />
           </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleFilter">搜索</el-button>
-          <el-button @click="resetFilter">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </div>
-
-    <div class="movie-grid">
-      <el-row :gutter="20">
-        <el-col :span="6" v-for="movie in movies" :key="movie.id">
-          <el-card class="movie-card" shadow="hover" @click="goToMovie(movie.id)">
-            <template #header>
-              <div class="movie-poster">
-                <img :src="movie.poster || defaultPoster" :alt="movie.title" />
-                <div class="movie-rating" v-if="movie.averageRating > 0">
-                  <el-rate v-model="movie.averageRating" disabled :max="10" show-score text-color="#ff9900" />
-                </div>
-                <div class="movie-status" v-if="!movie.isActive">
-                  <el-tag type="danger">已下架</el-tag>
-                </div>
-              </div>
-            </template>
+        </div>
+      </div>
+      
+      <div v-if="loading" class="loading-container">
+        <el-icon class="is-loading" :size="40"><Loading /></el-icon>
+      </div>
+      
+      <div v-else-if="movies.length === 0" class="empty-state">
+        <el-icon :size="60" color="#c0c4cc"><Box /></el-icon>
+        <p style="margin-top: 15px; font-size: 16px">暂无电影数据</p>
+      </div>
+      
+      <div v-else class="movie-grid">
+        <div
+          v-for="movie in movies"
+          :key="movie.id"
+          class="movie-card card-hover"
+          @click="goToDetail(movie.id)"
+        >
+          <el-card shadow="hover">
+            <img
+              :src="movie.poster || 'https://picsum.photos/300/420'"
+              :alt="movie.title"
+              class="movie-poster"
+            />
             <div class="movie-info">
-              <h3 class="movie-title">{{ movie.title }}</h3>
-              <p class="movie-genre">{{ movie.genre || '未知类型' }} | {{ movie.region || '未知地区' }}</p>
-              <p class="movie-meta">
-                <span v-if="movie.releaseDate">{{ movie.releaseDate }}</span>
-                <span v-if="movie.duration"> | {{ movie.duration }}分钟</span>
-              </p>
-              <p class="movie-stats">
-                <span>评分: {{ movie.averageRating || '暂无' }}</span>
-                <span>{{ movie.ratingCount }}人评价</span>
-                <span>{{ movie.viewCount }}人看过</span>
-              </p>
+              <div class="movie-title">{{ movie.title }}</div>
+              <div class="movie-rating">
+                <el-icon><Star /></el-icon>
+                {{ movie.avgRating || '暂无评分' }}
+                <span v-if="movie.ratingCount">({{ movie.ratingCount }}人评价)</span>
+              </div>
+              <div class="movie-genre">{{ movie.genre || '暂无类型信息' }}</div>
             </div>
           </el-card>
-        </el-col>
-      </el-row>
-    </div>
-
-    <div class="pagination-container" v-if="total > 0">
+        </div>
+      </div>
+      
       <el-pagination
-        v-model:current-page="filterForm.page"
-        v-model:page-size="filterForm.size"
-        :page-sizes="[12, 24, 48]"
+        v-if="total > 0"
+        class="pagination-center"
+        background
+        layout="prev, pager, next, jumper, total"
+        :page-size="pageSize"
+        :current-page="pageNum"
         :total="total"
-        layout="total, sizes, prev, pager, next, jumper"
-        @size-change="handleSizeChange"
-        @current-change="handleCurrentChange"
+        @current-change="handlePageChange"
       />
     </div>
-
-    <el-empty v-if="movies.length === 0 && !loading" description="暂无电影" />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import api from '../api'
+import { ref, reactive, onMounted, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { getMovieList } from '@/api/movie'
+import Header from '@/components/Header.vue'
 
 const router = useRouter()
+const route = useRoute()
 
+const loading = ref(false)
 const movies = ref([])
 const total = ref(0)
-const loading = ref(false)
+const pageNum = ref(1)
+const pageSize = ref(12)
+const sortBy = ref('')
 
-const defaultPoster = 'https://picsum.photos/300/450'
-
-const filterForm = reactive({
-  page: 1,
-  size: 12,
-  sortBy: 'createdAt',
-  sortDir: 'desc',
-  genre: null,
-  region: null
+const filters = reactive({
+  genre: '',
+  region: ''
 })
 
 const fetchMovies = async () => {
   loading.value = true
   try {
     const params = {
-      page: filterForm.page - 1,
-      size: filterForm.size,
-      sortBy: filterForm.sortBy,
-      sortDir: filterForm.sortDir
+      pageNum: pageNum.value,
+      pageSize: pageSize.value
     }
     
-    if (filterForm.genre) params.genre = filterForm.genre
-    if (filterForm.region) params.region = filterForm.region
-
-    const data = await api.get('/movies', { params })
-    movies.value = data.content
-    total.value = data.totalElements
+    if (route.query.keyword) {
+      params.keyword = route.query.keyword
+    }
+    if (filters.genre) {
+      params.genre = filters.genre
+    }
+    if (filters.region) {
+      params.region = filters.region
+    }
+    if (sortBy.value) {
+      params.sortBy = sortBy.value
+      params.sortOrder = 'desc'
+    }
+    
+    const res = await getMovieList(params)
+    if (res.code === 200) {
+      movies.value = res.data.records || []
+      total.value = res.data.total || 0
+    }
   } catch (error) {
     console.error('获取电影列表失败:', error)
   } finally {
@@ -131,33 +164,33 @@ const fetchMovies = async () => {
   }
 }
 
-const goToMovie = (id) => {
+const goToDetail = (id) => {
   router.push(`/movies/${id}`)
 }
 
-const handleFilter = () => {
-  filterForm.page = 1
+const handleFilterChange = () => {
+  pageNum.value = 1
   fetchMovies()
 }
 
-const resetFilter = () => {
-  filterForm.page = 1
-  filterForm.genre = null
-  filterForm.region = null
-  filterForm.sortBy = 'createdAt'
-  filterForm.sortDir = 'desc'
+const handleSortChange = () => {
+  pageNum.value = 1
   fetchMovies()
 }
 
-const handleSizeChange = (val) => {
-  filterForm.size = val
+const handlePageChange = (page) => {
+  pageNum.value = page
   fetchMovies()
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-const handleCurrentChange = (val) => {
-  filterForm.page = val
-  fetchMovies()
-}
+watch(
+  () => route.query.keyword,
+  () => {
+    pageNum.value = 1
+    fetchMovies()
+  }
+)
 
 onMounted(() => {
   fetchMovies()
@@ -165,91 +198,31 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.movie-list {
-  padding: 20px 0;
+.filter-bar {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 25px;
+  padding: 20px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
 }
 
 .filter-section {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  margin-bottom: 20px;
-}
-
-.filter-form {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 
-.movie-grid {
-  margin-bottom: 20px;
-}
-
-.movie-card {
-  cursor: pointer;
-  margin-bottom: 20px;
-}
-
-.movie-poster {
-  position: relative;
-  height: 300px;
-  overflow: hidden;
-}
-
-.movie-poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.movie-rating {
-  position: absolute;
-  bottom: 10px;
-  right: 10px;
-  background: rgba(0,0,0,0.7);
-  padding: 5px 10px;
-  border-radius: 4px;
-}
-
-.movie-status {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-}
-
-.movie-info h3 {
-  font-size: 16px;
-  margin: 0 0 8px 0;
-  color: #303133;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.movie-genre {
-  font-size: 13px;
+.filter-label {
+  font-size: 14px;
   color: #606266;
-  margin: 0 0 5px 0;
+  font-weight: 500;
 }
 
-.movie-meta {
-  font-size: 12px;
-  color: #909399;
-  margin: 0 0 5px 0;
-}
-
-.movie-stats {
-  font-size: 12px;
-  color: #909399;
-  margin: 0;
-  display: flex;
-  justify-content: space-between;
-}
-
-.pagination-container {
-  display: flex;
-  justify-content: center;
-  padding: 20px 0;
+.movie-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px;
 }
 </style>

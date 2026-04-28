@@ -1,77 +1,70 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Home from '../views/Home.vue'
-import Login from '../views/Login.vue'
-import Register from '../views/Register.vue'
-import MovieList from '../views/MovieList.vue'
-import MovieDetail from '../views/MovieDetail.vue'
-import Profile from '../views/Profile.vue'
-import Favorites from '../views/Favorites.vue'
-import MyReviews from '../views/MyReviews.vue'
-import AdminDashboard from '../views/admin/Dashboard.vue'
-import MovieManagement from '../views/admin/MovieManagement.vue'
-import StatsDashboard from '../views/admin/StatsDashboard.vue'
+import { useUserStore } from '@/store/user'
 
 const routes = [
   {
     path: '/',
-    name: 'Home',
-    component: Home
+    redirect: '/movies'
   },
   {
     path: '/login',
     name: 'Login',
-    component: Login
+    component: () => import('@/views/Login.vue'),
+    meta: { title: '登录' }
   },
   {
     path: '/register',
     name: 'Register',
-    component: Register
+    component: () => import('@/views/Register.vue'),
+    meta: { title: '注册' }
   },
   {
     path: '/movies',
-    name: 'MovieList',
-    component: MovieList
+    name: 'Movies',
+    component: () => import('@/views/MovieList.vue'),
+    meta: { title: '电影列表' }
   },
   {
     path: '/movies/:id',
     name: 'MovieDetail',
-    component: MovieDetail
+    component: () => import('@/views/MovieDetail.vue'),
+    meta: { title: '电影详情' }
   },
   {
     path: '/profile',
     name: 'Profile',
-    component: Profile,
-    meta: { requiresAuth: true }
+    component: () => import('@/views/Profile.vue'),
+    meta: { title: '个人中心', requiresAuth: true }
   },
   {
     path: '/favorites',
     name: 'Favorites',
-    component: Favorites,
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/my-reviews',
-    name: 'MyReviews',
-    component: MyReviews,
-    meta: { requiresAuth: true }
+    component: () => import('@/views/Favorites.vue'),
+    meta: { title: '我的收藏', requiresAuth: true }
   },
   {
     path: '/admin',
-    name: 'AdminDashboard',
-    component: AdminDashboard,
-    meta: { requiresAuth: true, requiresAdmin: true }
-  },
-  {
-    path: '/admin/movies',
-    name: 'MovieManagement',
-    component: MovieManagement,
-    meta: { requiresAuth: true, requiresAdmin: true }
-  },
-  {
-    path: '/admin/stats',
-    name: 'StatsDashboard',
-    component: StatsDashboard,
-    meta: { requiresAuth: true, requiresAdmin: true }
+    name: 'Admin',
+    component: () => import('@/views/admin/Layout.vue'),
+    meta: { title: '管理后台', requiresAuth: true, requiresAdmin: true },
+    children: [
+      {
+        path: '',
+        redirect: '/admin/movies'
+      },
+      {
+        path: 'movies',
+        name: 'AdminMovies',
+        component: () => import('@/views/admin/MovieManage.vue'),
+        meta: { title: '电影管理' }
+      },
+      {
+        path: 'statistics',
+        name: 'AdminStatistics',
+        component: () => import('@/views/admin/Statistics.vue'),
+        meta: { title: '统计看板' }
+      }
+    ]
   }
 ]
 
@@ -81,16 +74,27 @@ const router = createRouter({
 })
 
 router.beforeEach((to, from, next) => {
+  document.title = to.meta.title || '电影评价系统'
+  
+  const userStore = useUserStore()
   const token = localStorage.getItem('token')
-  const user = JSON.parse(localStorage.getItem('user') || '{}')
-
+  
   if (to.meta.requiresAuth && !token) {
-    next({ name: 'Login', query: { redirect: to.fullPath } })
-  } else if (to.meta.requiresAdmin && user.role !== 'ADMIN') {
-    next({ name: 'Home' })
-  } else {
-    next()
+    next({ path: '/login', query: { redirect: to.fullPath } })
+    return
   }
+  
+  if (to.meta.requiresAdmin && userStore.role !== 'ADMIN') {
+    next({ path: '/' })
+    return
+  }
+  
+  if ((to.path === '/login' || to.path === '/register') && token) {
+    next({ path: '/' })
+    return
+  }
+  
+  next()
 })
 
 export default router
