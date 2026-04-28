@@ -45,10 +45,11 @@ public class CommentController {
 
     @GetMapping("/movie/{movieId}")
     public Result<Page<Comment>> getCommentsByMovie(
+            @AuthenticationPrincipal(required = false) Long currentUserId,
             @PathVariable Long movieId,
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "10") Integer pageSize) {
-        Page<Comment> comments = commentService.getCommentsByMovie(movieId, pageNum, pageSize);
+        Page<Comment> comments = commentService.getCommentsByMovie(movieId, pageNum, pageSize, currentUserId);
         return Result.success(comments);
     }
 
@@ -71,10 +72,10 @@ public class CommentController {
 
     @PostMapping("/{id}/like")
     @Deprecated
-    public Result<Void> likeComment(
+    public Result<Map<String, Object>> likeComment(
             @AuthenticationPrincipal Long userId,
             @PathVariable Long id) {
-        commentService.toggleLike(userId, id);
-        return Result.success();
+        Map<String, Object> result = commentService.toggleLike(userId, id);
+        return Result.success(result);
     }
 }

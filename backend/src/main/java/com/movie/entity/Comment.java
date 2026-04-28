@@ -20,6 +20,7 @@ public class Comment implements Serializable {
 
     private String content;
 
+    @TableField(exist = false)
     private Integer likes;
 
     private Integer isSpoiler;
@@ -29,6 +30,9 @@ public class Comment implements Serializable {
     private Integer reportCount;
 
     private Integer reportStatus;
+
+    @TableField(exist = false)
+    private Boolean isLiked;
 
     @TableLogic
     private Integer deleted;

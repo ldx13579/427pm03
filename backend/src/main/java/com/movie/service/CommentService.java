@@ -51,7 +51,6 @@ public class CommentService {
         Comment comment = new Comment();
         BeanUtils.copyProperties(commentDTO, comment);
         comment.setUserId(userId);
-        comment.setLikes(0);
         comment.setIsSpoiler(0);
         comment.setReportCount(0);
         comment.setReportStatus(0);
@@ -95,12 +94,46 @@ public class CommentService {
         commentMapper.deleteById(commentId);
     }
 
-    public Page<Comment> getCommentsByMovie(Long movieId, Integer pageNum, Integer pageSize) {
+    public Page<Comment> getCommentsByMovie(Long movieId, Integer pageNum, Integer pageSize, Long currentUserId) {
         Page<Comment> page = new Page<>(pageNum, pageSize);
         QueryWrapper<Comment> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("movie_id", movieId)
-                .orderByDesc("likes", "create_time");
-        return commentMapper.selectPage(page, queryWrapper);
+                .orderByDesc("create_time");
+
+        Page<Comment> commentPage = commentMapper.selectPage(page, queryWrapper);
+
+        if (commentPage.getRecords() != null && !commentPage.getRecords().isEmpty()) {
+            List<Long> commentIds = new ArrayList<>();
+            for (Comment comment : commentPage.getRecords()) {
+                commentIds.add(comment.getId());
+            }
+
+            Map<Long, Integer> likeCounts = commentLikeService.getLikeCountsForComments(
+                    commentIds.toArray(new Long[0])
+            );
+
+            Map<Long, Boolean> userLikeStatuses = new HashMap<>();
+            if (currentUserId != null) {
+                userLikeStatuses = commentLikeService.getUserLikeStatus(
+                        currentUserId,
+                        commentIds.toArray(new Long[0])
+                );
+            }
+
+            for (Comment comment : commentPage.getRecords()) {
+                Integer likeCount = likeCounts.get(comment.getId());
+                comment.setLikes(likeCount != null ? likeCount : 0);
+
+                if (currentUserId != null) {
+                    Boolean isLiked = userLikeStatuses.get(comment.getId());
+                    if (isLiked != null) {
+                        comment.setIsLiked(isLiked);
+                    }
+                }
+            }
+        }
+
+        return commentPage;
     }
 
     public Page<Comment> getMyComments(Long userId, Integer pageNum, Integer pageSize) {
@@ -108,18 +141,41 @@ public class CommentService {
         QueryWrapper<Comment> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("user_id", userId)
                 .orderByDesc("create_time");
-        return commentMapper.selectPage(page, queryWrapper);
+
+        Page<Comment> commentPage = commentMapper.selectPage(page, queryWrapper);
+
+        if (commentPage.getRecords() != null && !commentPage.getRecords().isEmpty()) {
+            List<Long> commentIds = new ArrayList<>();
+            for (Comment comment : commentPage.getRecords()) {
+                commentIds.add(comment.getId());
+            }
+
+            Map<Long, Integer> likeCounts = commentLikeService.getLikeCountsForComments(
+                    commentIds.toArray(new Long[0])
+            );
+
+            Map<Long, Boolean> userLikeStatuses = commentLikeService.getUserLikeStatus(
+                    userId,
+                    commentIds.toArray(new Long[0])
+            );
+
+            for (Comment comment : commentPage.getRecords()) {
+                Integer likeCount = likeCounts.get(comment.getId());
+                comment.setLikes(likeCount != null ? likeCount : 0);
+
+                Boolean isLiked = userLikeStatuses.get(comment.getId());
+                if (isLiked != null) {
+                    comment.setIsLiked(isLiked);
+                }
+            }
+        }
+
+        return commentPage;
     }
 
     @Transactional
     public Map<String, Object> toggleLike(Long userId, Long commentId) {
-        boolean liked = commentLikeService.toggleLike(userId, commentId);
-        int likeCount = commentLikeService.getLikeCount(commentId);
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("liked", liked);
-        result.put("likeCount", likeCount);
-        return result;
+        return commentLikeService.toggleLike(userId, commentId);
     }
 
     @Transactional
@@ -175,6 +231,7 @@ public class CommentService {
                 result.put("success", false);
                 result.put("message", "您已经举报过该评论，请勿重复举报");
                 result.put("cooldown", false);
+                result.put("duplicate", true);
                 return result;
             }
         }
@@ -211,6 +268,7 @@ public class CommentService {
             result.put("message", "您的举报次数已达上限，请在1小时后再试");
             result.put("cooldown", true);
             result.put("cooldownMinutes", 60);
+            result.put("rateLimited", true);
             return result;
         }
 
