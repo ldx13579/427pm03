@@ -1,6 +1,7 @@
 package com.movie.controller;
 
 import com.movie.common.Result;
+import com.movie.service.AdvancedAnomalyDetectionService;
 import com.movie.service.AnomalyDetectionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,6 +15,9 @@ public class TrustRatingController {
 
     @Autowired
     private AnomalyDetectionService anomalyDetectionService;
+
+    @Autowired
+    private AdvancedAnomalyDetectionService advancedAnomalyDetectionService;
 
     @GetMapping("/movie/{movieId}")
     public Result<Map<String, Object>> getTrustRatingInfo(@PathVariable Long movieId) {
@@ -29,5 +33,26 @@ public class TrustRatingController {
     public Result<Void> detectAnomalies(@PathVariable Long movieId) {
         anomalyDetectionService.detectAndProcessAnomalies(movieId);
         return Result.success("异常检测已完成");
+    }
+
+    @PostMapping("/detect-advanced/{movieId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Result<Void> detectAdvancedAnomalies(@PathVariable Long movieId) {
+        advancedAnomalyDetectionService.detectAndProcessAdvancedAnomalies(movieId);
+        return Result.success("高级异常检测已完成");
+    }
+
+    @PostMapping("/refresh-baselines")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Result<Void> refreshBaselines() {
+        advancedAnomalyDetectionService.refreshGenreBaselines();
+        return Result.success("类型评分基线已刷新");
+    }
+
+    @PostMapping("/calibrate-user/{userId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Result<Void> calibrateUserPattern(@PathVariable Long userId) {
+        advancedAnomalyDetectionService.calibrateUserRatingPattern(userId);
+        return Result.success("用户评分模式已校准");
     }
 }

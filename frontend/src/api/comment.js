@@ -23,3 +23,7 @@ export function getMyComments(params) {
 export function likeComment(id) {
   return request.post(`/comments/${id}/like`)
 }
+
+export function toggleLike(id) {
+  return request.post(`/comments/${id}/toggle-like`)
+}

@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.Map;
 
 @RestController
@@ -34,18 +33,24 @@ public class SpoilerController {
     }
 
     @PostMapping("/report/{commentId}")
-    public Result<Void> reportComment(
+    public Result<Map<String, Object>> reportComment(
             @AuthenticationPrincipal Long userId,
             @PathVariable Long commentId,
             @RequestBody Map<String, String> request) {
         String reason = request.get("reason");
         String description = request.get("description");
-        
+
         if (reason == null || reason.trim().isEmpty()) {
             return Result.error("请选择举报原因");
         }
-        
-        commentService.reportComment(userId, commentId, reason, description);
-        return Result.success("举报已提交，感谢您的反馈");
+
+        Map<String, Object> result = commentService.reportComment(userId, commentId, reason, description);
+
+        Boolean success = (Boolean) result.get("success");
+        if (Boolean.TRUE.equals(success)) {
+            return Result.success((String) result.get("message"), result);
+        } else {
+            return Result.error((String) result.get("message"), result);
+        }
     }
 }

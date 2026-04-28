@@ -15,11 +15,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Slf4j
 @Service
 public class CommentService {
+
+    private static final int REPORT_COOLDOWN_MINUTES = 60;
+    private static final int MAX_REPORTS_PER_HOUR = 5;
 
     @Autowired
     private CommentMapper commentMapper;
@@ -32,6 +37,9 @@ public class CommentService {
 
     @Autowired
     private SentimentService sentimentService;
+
+    @Autowired
+    private CommentLikeService commentLikeService;
 
     @Transactional
     public Comment addComment(Long userId, CommentDTO commentDTO) {
@@ -104,13 +112,14 @@ public class CommentService {
     }
 
     @Transactional
-    public void likeComment(Long commentId) {
-        Comment comment = commentMapper.selectById(commentId);
-        if (comment == null) {
-            throw new RuntimeException("短评不存在");
-        }
-        comment.setLikes(comment.getLikes() == null ? 1 : comment.getLikes() + 1);
-        commentMapper.updateById(comment);
+    public Map<String, Object> toggleLike(Long userId, Long commentId) {
+        boolean liked = commentLikeService.toggleLike(userId, commentId);
+        int likeCount = commentLikeService.getLikeCount(commentId);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("liked", liked);
+        result.put("likeCount", likeCount);
+        return result;
     }
 
     @Transactional
@@ -144,13 +153,65 @@ public class CommentService {
     }
 
     @Transactional
-    public void reportComment(Long userId, Long commentId, String reason, String description) {
+    public Map<String, Object> reportComment(Long userId, Long commentId, String reason, String description) {
         Comment comment = commentMapper.selectById(commentId);
         if (comment == null) {
             throw new RuntimeException("短评不存在");
         }
         if (comment.getUserId().equals(userId)) {
             throw new RuntimeException("不能举报自己的短评");
+        }
+
+        Map<String, Object> result = new HashMap<>();
+
+        QueryWrapper<Report> existingQuery = new QueryWrapper<>();
+        existingQuery.eq("user_id", userId)
+                .eq("comment_id", commentId);
+
+        Report existingReport = reportMapper.selectOne(existingQuery);
+
+        if (existingReport != null) {
+            if (existingReport.getDeleted() == 0) {
+                result.put("success", false);
+                result.put("message", "您已经举报过该评论，请勿重复举报");
+                result.put("cooldown", false);
+                return result;
+            }
+        }
+
+        LocalDateTime cooldownThreshold = LocalDateTime.now().minusMinutes(REPORT_COOLDOWN_MINUTES);
+        QueryWrapper<Report> recentQuery = new QueryWrapper<>();
+        recentQuery.eq("user_id", userId)
+                .eq("comment_id", commentId)
+                .ge("create_time", cooldownThreshold);
+
+        List<Report> recentReports = reportMapper.selectList(recentQuery);
+        if (!recentReports.isEmpty()) {
+            Duration timeSinceLastReport = Duration.between(
+                    recentReports.get(recentReports.size() - 1).getCreateTime(),
+                    LocalDateTime.now()
+            );
+            long minutesRemaining = REPORT_COOLDOWN_MINUTES - timeSinceLastReport.toMinutes();
+
+            result.put("success", false);
+            result.put("message", "举报操作过于频繁，请在 " + minutesRemaining + " 分钟后再试");
+            result.put("cooldown", true);
+            result.put("cooldownMinutes", minutesRemaining);
+            return result;
+        }
+
+        LocalDateTime oneHourAgo = LocalDateTime.now().minusHours(1);
+        QueryWrapper<Report> hourlyQuery = new QueryWrapper<>();
+        hourlyQuery.eq("user_id", userId)
+                .ge("create_time", oneHourAgo);
+
+        int hourlyCount = reportMapper.selectCount(hourlyQuery).intValue();
+        if (hourlyCount >= MAX_REPORTS_PER_HOUR) {
+            result.put("success", false);
+            result.put("message", "您的举报次数已达上限，请在1小时后再试");
+            result.put("cooldown", true);
+            result.put("cooldownMinutes", 60);
+            return result;
         }
 
         Report report = new Report();
@@ -165,6 +226,11 @@ public class CommentService {
         commentMapper.updateById(comment);
 
         log.info("用户 {} 举报短评 {}，原因：{}", userId, commentId, reason);
+
+        result.put("success", true);
+        result.put("message", "举报已提交，感谢您的反馈");
+        result.put("reportCount", comment.getReportCount());
+        return result;
     }
 
     public List<Map<String, Object>> getSentimentCurveByMovie(Long movieId) {

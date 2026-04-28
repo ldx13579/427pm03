@@ -414,7 +414,7 @@ import * as echarts from 'echarts'
 import { useUserStore } from '@/store/user'
 import { getMovieDetail, getRatingDistribution } from '@/api/movie'
 import { submitRating, deleteRating, getMyRatingByMovie } from '@/api/rating'
-import { addComment, getCommentsByMovie, likeComment } from '@/api/comment'
+import { addComment, getCommentsByMovie, likeComment, toggleLike } from '@/api/comment'
 import { toggleFavorite, checkFavorite } from '@/api/user'
 import { markAsSpoiler, unmarkAsSpoiler, reportComment } from '@/api/spoiler'
 import { getTrustRatingInfo } from '@/api/trustRating'
@@ -841,12 +841,16 @@ const handleAddComment = async () => {
 
 const handleLikeComment = async (comment) => {
   try {
-    const res = await likeComment(comment.id)
+    const res = await toggleLike(comment.id)
     if (res.code === 200) {
-      comment.likes = (comment.likes || 0) + 1
+      const { liked, likeCount } = res.data
+      comment.likes = likeCount
+      comment.isLiked = liked
+      ElMessage.success(liked ? '点赞成功' : '已取消点赞')
     }
   } catch (error) {
     console.error('点赞失败:', error)
+    ElMessage.error('操作失败，请稍后重试')
   }
 }
 
@@ -899,9 +903,26 @@ const submitReport = async () => {
       ElMessage.success('举报已提交，感谢您的反馈')
       showReport.value = false
       currentReportComment.value.reportCount = (currentReportComment.value.reportCount || 0) + 1
+    } else {
+      const data = res.data || {}
+      if (data.cooldown) {
+        ElMessage.warning(`${res.message}，剩余冷却时间：${data.cooldownMinutes || 60}分钟`)
+      } else {
+        ElMessage.warning(res.message || '举报失败')
+      }
     }
   } catch (error) {
     console.error('举报失败:', error)
+    if (error.response && error.response.data) {
+      const data = error.response.data
+      if (data.data && data.data.cooldown) {
+        ElMessage.warning(`${data.message}，剩余冷却时间：${data.data.cooldownMinutes || 60}分钟`)
+      } else {
+        ElMessage.error(data.message || '举报失败')
+      }
+    } else {
+      ElMessage.error('举报失败，请稍后重试')
+    }
   } finally {
     reportSubmitting.value = false
   }

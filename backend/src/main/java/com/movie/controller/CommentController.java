@@ -10,6 +10,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/comments")
 public class CommentController {
@@ -59,9 +61,20 @@ public class CommentController {
         return Result.success(comments);
     }
 
+    @PostMapping("/{id}/toggle-like")
+    public Result<Map<String, Object>> toggleLike(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long id) {
+        Map<String, Object> result = commentService.toggleLike(userId, id);
+        return Result.success(result);
+    }
+
     @PostMapping("/{id}/like")
-    public Result<Void> likeComment(@PathVariable Long id) {
-        commentService.likeComment(id);
+    @Deprecated
+    public Result<Void> likeComment(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long id) {
+        commentService.toggleLike(userId, id);
         return Result.success();
     }
 }
