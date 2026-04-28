@@ -22,6 +22,14 @@ public class Comment implements Serializable {
 
     private Integer likes;
 
+    private Integer isSpoiler;
+
+    private Double sentimentScore;
+
+    private Integer reportCount;
+
+    private Integer reportStatus;
+
     @TableLogic
     private Integer deleted;
 

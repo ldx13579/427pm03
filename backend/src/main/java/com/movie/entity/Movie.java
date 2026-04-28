@@ -42,6 +42,12 @@ public class Movie implements Serializable {
 
     private Integer status;
 
+    private BigDecimal boxOffice;
+
+    private BigDecimal trustRating;
+
+    private Integer trustRatingCount;
+
     @TableLogic
     private Integer deleted;
 
