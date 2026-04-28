@@ -1,0 +1,19 @@
+<template>
+  <div id="app">
+    <el-config-provider :locale="zhCn">
+      <router-view />
+    </el-config-provider>
+  </div>
+</template>
+
+<script setup>
+import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
+</script>
+
+<style>
+#app {
+  width: 100%;
+  min-height: 100vh;
+  background-color: #f5f5f5;
+}
+</style>
