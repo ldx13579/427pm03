@@ -17,4 +17,7 @@ public interface RatingMapper extends BaseMapper<Rating> {
 
     @Select("SELECT COUNT(*) FROM rating WHERE user_id = #{userId} AND deleted = 0")
     Integer countByUserId(@Param("userId") Long userId);
+
+    @Select("SELECT COUNT(*) as count, AVG(score) as avgScore FROM rating WHERE movie_id = #{movieId} AND deleted = 0")
+    Map<String, Object> selectRatingStatsByMovieId(@Param("movieId") Long movieId);
 }

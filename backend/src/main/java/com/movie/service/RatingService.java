@@ -15,8 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -31,6 +29,11 @@ public class RatingService {
 
     @Transactional
     public Rating addOrUpdateRating(Long userId, RatingDTO ratingDTO) {
+        Movie movie = movieMapper.selectById(ratingDTO.getMovieId());
+        if (movie == null) {
+            throw new RuntimeException("电影不存在，无法评分");
+        }
+
         QueryWrapper<Rating> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("user_id", userId)
                 .eq("movie_id", ratingDTO.getMovieId());
@@ -84,23 +87,34 @@ public class RatingService {
     }
 
     private void updateMovieRating(Long movieId) {
-        QueryWrapper<Rating> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("movie_id", movieId);
-        List<Rating> ratings = ratingMapper.selectList(queryWrapper);
-
         Movie movie = movieMapper.selectById(movieId);
         if (movie == null) {
             return;
         }
 
-        if (ratings.isEmpty()) {
+        Map<String, Object> stats = ratingMapper.selectRatingStatsByMovieId(movieId);
+
+        if (stats == null || stats.get("count") == null) {
             movie.setAvgRating(BigDecimal.ZERO);
             movie.setRatingCount(0);
         } else {
-            double sum = ratings.stream().mapToInt(Rating::getScore).sum();
-            double avg = sum / ratings.size();
-            movie.setAvgRating(BigDecimal.valueOf(avg).setScale(1, RoundingMode.HALF_UP));
-            movie.setRatingCount(ratings.size());
+            Long count = ((Number) stats.get("count")).longValue();
+            if (count == 0) {
+                movie.setAvgRating(BigDecimal.ZERO);
+                movie.setRatingCount(0);
+            } else {
+                Object avgScoreObj = stats.get("avgScore");
+                BigDecimal avgRating;
+                if (avgScoreObj == null) {
+                    avgRating = BigDecimal.ZERO;
+                } else if (avgScoreObj instanceof BigDecimal) {
+                    avgRating = (BigDecimal) avgScoreObj;
+                } else {
+                    avgRating = BigDecimal.valueOf(((Number) avgScoreObj).doubleValue());
+                }
+                movie.setAvgRating(avgRating.setScale(1, RoundingMode.HALF_UP));
+                movie.setRatingCount(count.intValue());
+            }
         }
 
         movieMapper.updateById(movie);
