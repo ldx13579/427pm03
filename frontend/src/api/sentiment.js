@@ -11,3 +11,15 @@ export function getMovieSentimentStats(movieId) {
 export function getUserSentimentCurve() {
   return request.get('/sentiment/user/curve')
 }
+
+export function getMovieAverageEmotionCurve(movieId) {
+  return request.get(`/sentiment-curve/movie/${movieId}/average`)
+}
+
+export function getUserEmotionCurve() {
+  return request.get('/sentiment-curve/user')
+}
+
+export function getCombinedEmotionCurve(movieId) {
+  return request.get(`/sentiment-curve/movie/${movieId}/combined`)
+}

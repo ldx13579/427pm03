@@ -24,6 +24,12 @@ public class User implements Serializable {
 
     private String avatar;
 
+    private Integer creditScore;
+
+    private LocalDateTime lastCreditChangeTime;
+
+    private String creditChangeReason;
+
     @TableLogic
     private Integer deleted;
 
@@ -32,4 +38,13 @@ public class User implements Serializable {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;
+
+    public String getCreditLevel() {
+        if (creditScore == null) return "正常";
+        if (creditScore >= 90) return "优秀";
+        if (creditScore >= 70) return "良好";
+        if (creditScore >= 50) return "一般";
+        if (creditScore >= 30) return "较差";
+        return "极差";
+    }
 }

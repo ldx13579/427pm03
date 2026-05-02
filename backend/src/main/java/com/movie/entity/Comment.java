@@ -31,6 +31,12 @@ public class Comment implements Serializable {
 
     private Integer reportStatus;
 
+    private Integer isAutoFolded;
+
+    private Integer reportThresholdReached;
+
+    private LocalDateTime foldedTime;
+
     @TableField(exist = false)
     private Boolean isLiked;
 
@@ -42,4 +48,21 @@ public class Comment implements Serializable {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;
+
+    public boolean shouldBeBlurred(Long viewerUserId) {
+        if (isSpoiler != null && isSpoiler == 1) {
+            return viewerUserId == null || !viewerUserId.equals(userId);
+        }
+        if (isAutoFolded != null && isAutoFolded == 1) {
+            return viewerUserId == null || !viewerUserId.equals(userId);
+        }
+        return false;
+    }
+
+    public String getBlurredContent() {
+        if (content == null || content.length() < 5) {
+            return "****";
+        }
+        return content.substring(0, Math.min(3, content.length())) + "..." + "****";
+    }
 }

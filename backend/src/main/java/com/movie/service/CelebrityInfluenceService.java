@@ -21,6 +21,11 @@ public class CelebrityInfluenceService {
     private static final double RATING_STABILITY_WEIGHT = 0.2;
     private static final double BOX_OFFICE_WEIGHT = 0.1;
 
+    private static final List<String> HIGH_QUALITY_TAGS = Arrays.asList("口碑佳作", "品质保证", "实力派", "老戏骨", "演技派");
+    private static final List<String> BOX_OFFICE_TAGS = Arrays.asList("票房保证", "商业爆款", "流量担当", "号召力强");
+    private static final List<String> STABLE_TAGS = Arrays.asList("稳定输出", "发挥稳定", "常青树", "品质稳定");
+    private static final List<String> RISING_TAGS = Arrays.asList("潜力新星", "后起之秀", "未来可期");
+
     @Autowired
     private CelebrityInfluenceMapper celebrityInfluenceMapper;
 
@@ -51,6 +56,8 @@ public class CelebrityInfluenceService {
         }
 
         for (CelebrityInfluence influence : allInfluences) {
+            enrichWithInterpretationAndTags(influence);
+
             CelebrityInfluence existing = celebrityInfluenceMapper.findByNameAndType(
                     influence.getName(), influence.getType());
 
@@ -121,6 +128,86 @@ public class CelebrityInfluenceService {
         return influence;
     }
 
+    private void enrichWithInterpretationAndTags(CelebrityInfluence influence) {
+        List<String> tags = new ArrayList<>();
+        StringBuilder interpretation = new StringBuilder();
+
+        double score = influence.getInfluenceScore() != null
+                ? influence.getInfluenceScore().doubleValue()
+                : 0.0;
+        int movieCount = influence.getMovieCount() != null ? influence.getMovieCount() : 0;
+        double avgRating = influence.getAvgRating() != null
+                ? influence.getAvgRating().doubleValue()
+                : 0.0;
+        double stdDev = influence.getRatingStdDev() != null
+                ? influence.getRatingStdDev().doubleValue()
+                : 0.0;
+        double avgBoxOffice = influence.getAvgBoxOffice() != null
+                ? influence.getAvgBoxOffice().doubleValue()
+                : 0.0;
+        String type = influence.getType();
+
+        interpretation.append(type != null && type.equals("DIRECTOR") ? "这位导演" : "这位演员");
+
+        if (avgRating >= 8.0) {
+            tags.add(HIGH_QUALITY_TAGS.get(0));
+            interpretation.append("口碑极佳，");
+        } else if (avgRating >= 7.0) {
+            tags.add(HIGH_QUALITY_TAGS.get(1));
+            interpretation.append("口碑良好，");
+        } else if (avgRating >= 6.0) {
+            interpretation.append("口碑尚可，");
+        } else {
+            interpretation.append("口碑有待提升，");
+        }
+
+        if (stdDev <= 0.5 && movieCount >= 3) {
+            tags.add(STABLE_TAGS.get(0));
+            interpretation.append("发挥极其稳定，");
+        } else if (stdDev <= 1.0 && movieCount >= 3) {
+            tags.add(STABLE_TAGS.get(1));
+            interpretation.append("发挥稳定，");
+        }
+
+        if (avgBoxOffice >= 10000) {
+            tags.add(BOX_OFFICE_TAGS.get(0));
+            interpretation.append("票房号召力强，");
+        } else if (avgBoxOffice >= 5000) {
+            tags.add(BOX_OFFICE_TAGS.get(1));
+            interpretation.append("具备票房影响力，");
+        }
+
+        if (movieCount >= 10) {
+            tags.add(STABLE_TAGS.get(2));
+            interpretation.append("作品数量丰富，");
+        } else if (movieCount >= 3 && avgRating >= 7.0) {
+            tags.add(RISING_TAGS.get(0));
+            interpretation.append("作品不多但质量较高，");
+        }
+
+        interpretation.append("综合影响力");
+        if (score >= 0.8) {
+            interpretation.append("极高，处于行业顶尖水平。");
+            influence.setLevel("S");
+        } else if (score >= 0.6) {
+            interpretation.append("较高，属于行业中坚力量。");
+            influence.setLevel("A");
+        } else if (score >= 0.4) {
+            interpretation.append("一般，有一定发展空间。");
+            influence.setLevel("B");
+        } else if (score >= 0.2) {
+            interpretation.append("较低，需要更多作品证明自己。");
+            influence.setLevel("C");
+        } else {
+            interpretation.append("较低，数据较少。");
+            influence.setLevel("D");
+        }
+
+        influence.setInterpretation(interpretation.toString());
+        influence.setTags(String.join(",", tags));
+        influence.setTrendDirection("STABLE");
+    }
+
     private BigDecimal calculateInfluenceScore(CelebrityInfluence influence) {
         if (influence.getMovieCount() == null || influence.getMovieCount() < 2) {
             return BigDecimal.ZERO;
@@ -165,8 +252,8 @@ public class CelebrityInfluenceService {
         if (boxOffice == null) return 0.0;
         double b = boxOffice.doubleValue();
         if (b <= 0) return 0.0;
-        if (b >= 1000000000) return 1.0;
-        return b / 1000000000.0;
+        if (b >= 100000) return 1.0;
+        return b / 100000.0;
     }
 
     public List<CelebrityInfluence> getTopCelebrities(String type, int limit) {
@@ -176,7 +263,8 @@ public class CelebrityInfluenceService {
         }
         queryWrapper.orderByDesc("influence_score")
                 .last("LIMIT " + limit);
-        return celebrityInfluenceMapper.selectList(queryWrapper);
+        List<CelebrityInfluence> celebrities = celebrityInfluenceMapper.selectList(queryWrapper);
+        return celebrities;
     }
 
     public List<CelebrityInfluence> getMovieCelebrities(String director, String actors) {
@@ -204,5 +292,9 @@ public class CelebrityInfluenceService {
 
         result.sort(Comparator.comparing(CelebrityInfluence::getInfluenceScore).reversed());
         return result;
+    }
+
+    public CelebrityInfluence getCelebrityDetail(String name, String type) {
+        return celebrityInfluenceMapper.findByNameAndType(name, type);
     }
 }
